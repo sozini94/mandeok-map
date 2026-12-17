@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
 import {createFoodStore} from './store.js';
+import {groupVisibleRecords,PIN_WIDTH,PIN_HEIGHT,PIN_ANCHOR_X,PIN_ANCHOR_Y} from './viewport.js';
 import {createAddressLookup,selectMatch,tidyAddress} from './address.js';
 const L=window.L;
 const $=id=>document.getElementById(id);
@@ -15,9 +16,11 @@ function tiles(m){
     maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
   }).addTo(m);
 }
-const pin=active=>L.divIcon({className:'pin'+(active?' active':''),html:'<b><i></i></b>',iconSize:[32,33],iconAnchor:[16,31]});
+const pin=active=>L.divIcon({className:'pin'+(active?' active':''),html:'<b><i></i></b>',iconSize:[PIN_WIDTH,PIN_HEIGHT],iconAnchor:[PIN_ANCHOR_X,PIN_ANCHOR_Y]});
 const photoUrl=id=>store.urlFor(id)||'/favicon.svg';
 const phrase=p=>p.review;
+let listSignature=null,returnRecordId=null;
+const markers=new Map();
 let records=[], filtered=[], filter='전체', openId=null, loaded=false;
 let editorMap, editorMarker, editing=null, coordinates=null, keep=[], pending=[], editorGeneration=0, compressing=false, saving=false, dirty=false, addressKey='';
 function errorText(e,fallback){return e instanceof Error&&e.message?e.message:fallback;}
@@ -27,23 +30,33 @@ function fit(){
   map.fitBounds(filtered.map(p=>[p.latitude,p.longitude]),{padding:[34,40],maxZoom:15,animate:false});
 }
 function renderPins(){
-  layer.clearLayers();
+  layer.clearLayers();markers.clear();
   for(const p of filtered){
     const marker=L.marker([p.latitude,p.longitude],{icon:pin(p.id===openId),title:p.name,alt:p.name,keyboard:true}).addTo(layer);
-    const name=make('span',p.name);
-    marker.bindTooltip(name);
-    marker.on('click',()=>showDetail(p.id,false,true));
+    markers.set(p.id,marker);
+    marker.bindTooltip(make('span',p.name));
+    marker.on('click',()=>showDetail(p.id));
   }
 }
-function resetDetail(){
-  openId=null;$('detail').hidden=true;$('detail').replaceChildren();$('results').hidden=false;renderPins();
+function closeDetail(){
+  if($('detail').open)$('detail').close();
 }
-function showDetail(id,center=false,scroll=false){
+$('detail').addEventListener('close',()=>{
+  if($('detail').open)return;
+  markers.get(openId)?.setIcon(pin(false));
+  openId=null;
+  if(returnRecordId&&!$('results').contains(document.activeElement))
+    [...$('results').querySelectorAll('[data-record-id]')].find(b=>b.dataset.recordId===returnRecordId)?.focus({preventScroll:true});
+  returnRecordId=null;
+});
+function showDetail(id,center=false){
   const p=records.find(x=>x.id===id);if(!p)return;
-  openId=id;$('results').hidden=true;
-  const detail=$('detail');detail.hidden=false;
-  const back=action('목록으로',resetDetail);
-  const heading=make('h3',p.name);heading.tabIndex=-1;
+  if(openId!==id)markers.get(openId)?.setIcon(pin(false));
+  openId=id;markers.get(id)?.setIcon(pin(true));
+  const detail=$('detail');
+  const close=action('닫기',closeDetail);
+  const heading=make('h2',p.name);heading.id='placeTitle';
+  const header=make('div',undefined,'detail-head');header.append(heading,close);
   const meta=make('p',[p.category,p.address].filter(Boolean).join(' · '),'meta');
   const quote=make('p',phrase(p),'quoted');
   const gallery=make('div',undefined,'gallery');
@@ -55,38 +68,67 @@ function showDetail(id,center=false,scroll=false){
   const actions=make('div',undefined,'detail-actions');
   if(isEditor)actions.append(action('수정',()=>openEditor(p)),action('삭제',()=>removePlace(p),'delete'));
   const link=make('a','지도 앱에서 위치 열기');link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.latitude+','+p.longitude);link.target='_blank';link.rel='noopener noreferrer';
-  const route=make('p');route.append(link);
-  detail.replaceChildren(back,heading,meta,quote,gallery,...(isEditor?[actions]:[]),route);detail.scrollTop=0;
-  if(center)map.setView([p.latitude,p.longitude],Math.max(map.getZoom(),15));
-  renderPins();
-  if(scroll&&matchMedia('(max-width:830px)').matches){detail.parentElement.scrollIntoView({block:'nearest'});heading.focus({preventScroll:true});}
+  const route=make('p',undefined,'detail-route');route.append(link);
+  detail.replaceChildren(header,meta,quote,gallery,...(isEditor?[actions]:[]),route);detail.scrollTop=0;
+  if(!detail.open)returnRecordId=document.activeElement?.dataset.recordId??null;
+  // Open before moving the map so the browser can remember the list button for focus.
+  if(!detail.open)detail.showModal();
+  close.focus({preventScroll:true});
+  if(center)map.setView([p.latitude,p.longitude],Math.max(map.getZoom(),15),{animate:false});
 }
-function render(){
-  const needle=$('search').value.trim().toLocaleLowerCase('ko');
-  filtered=records.filter(p=>(filter==='전체'||p.category===filter)&&[p.name,p.address,p.review].some(x=>x.toLocaleLowerCase('ko').includes(needle)));
-  $('count').textContent=filtered.length+'곳';$('totalNote').textContent=records.length?'지금까지 '+records.length+'곳 기록했어요':(isEditor?'오늘 먹은 곳부터 시작해봐요':'아직 등록된 맛집이 없어요');
-  $('filters').replaceChildren(...['전체',...categories].map(c=>{
-    const b=action(c,()=>{filter=c;resetDetail();render();fit();});b.setAttribute('aria-pressed',String(c===filter));return b;
-  }));
-  const out=$('results');out.replaceChildren();
+function recordGroup(title,items){
+  const section=make('section',undefined,'record-group');
+  const heading=make('h3',title,'record-group-title');
+  heading.append(make('span',items.length+'곳'));
+  section.append(heading);
+  const list=make('ul',undefined,'record-list');
+  for(const p of items){
+    const row=make('li',undefined,'record'), b=action('',()=>showDetail(p.id,true));
+    b.dataset.recordId=p.id;
+    const chevron=make('span','›','record-arrow');chevron.setAttribute('aria-hidden','true');
+    b.append(make('span',p.category,'record-kind'),make('strong',p.name),chevron);
+    row.append(b);list.append(row);
+  }
+  section.append(list);return section;
+}
+function renderList(force=false){
+  const out=$('results');
   if(!filtered.length){
+    if(!force)return;
     const box=make('div',undefined,'empty');
     box.append(make('strong',!loaded?'기록을 불러오는 중이에요':records.length?'조건에 맞는 기록이 없어요':(isEditor?'첫 맛집을 찍어볼까요?':'아직 등록된 맛집이 없어요.')));
     if(loaded){
       box.append(make('p',records.length?'다른 분류나 검색어로 찾아보세요.':(isEditor?'가게 이름이랑 사진, 그날의 한 줄을 남겨봐요.':'기록이 추가되면 여기에 보여요.')));
       if(!records.length&&isEditor)box.append(action('＋ 첫 맛집 기록',()=>openEditor(), 'primary'));
     }
-    out.append(box);
+    out.replaceChildren(box);return;
   }
-  const list=make('ul',undefined,'record-list');
-  for(const p of filtered){
-    const row=make('li',undefined,'record'), b=action('',()=>showDetail(p.id,true,true));
-    b.append(make('span',p.category,'record-kind'),make('strong',p.name));
-    row.append(b);list.append(row);
-  }
-  if(filtered.length)out.append(list);
-  if(openId && !filtered.some(x=>x.id===openId))resetDetail();
+  const size=map.getSize();
+  const {visible,other}=groupVisibleRecords(filtered,p=>map.latLngToContainerPoint([p.latitude,p.longitude]),size);
+  const signature=JSON.stringify([visible.map(p=>p.id),other.map(p=>p.id)]);
+  if(!force&&signature===listSignature)return;
+  listSignature=signature;
+  const focused=out.contains(document.activeElement)?document.activeElement?.dataset.recordId:null;
+  const groups=[];
+  if(visible.length)groups.push(recordGroup('지금 지도에 보이는 맛집',visible));
+  else groups.push(make('p','지금 지도 범위에 보이는 맛집이 없어요.','no-visible'));
+  if(other.length)groups.push(recordGroup('지도 밖의 기록',other));
+  out.replaceChildren(...groups);
+  if(focused)[...out.querySelectorAll('[data-record-id]')].find(b=>b.dataset.recordId===focused)?.focus({preventScroll:true});
+}
+function render(){
+  const needle=$('search').value.trim().toLocaleLowerCase('ko');
+  filtered=records.filter(p=>(filter==='전체'||p.category===filter)&&[p.name,p.address,p.review].some(x=>x.toLocaleLowerCase('ko').includes(needle)));
+  $('count').textContent=filtered.length+'곳';
+  const arrow=make('span','↓');arrow.setAttribute('aria-hidden','true');
+  $('totalNote').replaceChildren(records.length?'맛집 기록 '+records.length+'곳 ': '맛집 기록 보기 ',arrow);
+  $('filters').replaceChildren(...['전체',...categories].map(c=>{
+    const b=action(c,()=>{filter=c;closeDetail();render();fit();const current=$('filters').querySelector('[aria-pressed="true"]');current?.focus({preventScroll:true});});
+    b.setAttribute('aria-pressed',String(c===filter));return b;
+  }));
+  if(openId && !filtered.some(x=>x.id===openId))closeDetail();
   renderPins();
+  renderList(true);
 }
 async function load(first=false){
   const rev=readerRevision;
@@ -101,6 +143,8 @@ function mountMap(){
   $('workspace').hidden=false;$('footer').hidden=false;
   map=L.map('map',{scrollWheelZoom:false,worldCopyJump:true}).setView(HOME,12);tiles(map);
   layer=L.layerGroup().addTo(map);
+  map.on('moveend resize',()=>renderList());
+  if(typeof ResizeObserver==='function')new ResizeObserver(()=>map.invalidateSize({pan:false})).observe($('map'));
   map.on('click',e=>{
     if(!isEditor)return;
     const b=action('이 위치에 맛집 기록',()=>{map.closePopup();openEditor(null,e.latlng);});
@@ -111,13 +155,14 @@ function switchMode(user=null){
   readerRevision++;isEditor=!!user;
   store=createFoodStore(client,user?.id??null);
   $('mode').textContent=isEditor?'관리 모드':'공개 지도';
+  $('mapHint').textContent=isEditor?'핀을 누르면 상세가 열려요. 빈 곳을 누르면 기록을 추가할 수 있어요.':'핀을 누르면 사진과 한줄평을 볼 수 있어요.';
   $('adminLogin').hidden=isEditor;$('logout').hidden=!isEditor;$('add').hidden=!isEditor;
   $('status').textContent='';
-  records=[];loaded=false;resetDetail();render();return load(true);
+  records=[];loaded=false;closeDetail();render();return load(true);
 }
-$('fit').onclick=fit;
+$('fit').onclick=()=>{filter='전체';$('search').value='';closeDetail();render();fit();};
 $('add').onclick=()=>openEditor();
-$('search').oninput=()=>{resetDetail();render();};
+$('search').oninput=()=>{closeDetail();render();if($('search').value.trim()&&filtered.length)fit();};
 $('lightClose').onclick=()=>$('lightbox').close();
 $('lightbox').addEventListener('close',()=>{$('largeImage').removeAttribute('src');});
 function chooseCoordinates(lat,lng,recenter=false){
@@ -305,7 +350,7 @@ async function removePlace(p){
   if(!isEditor||!confirm('‘'+p.name+'’ 기록과 사진을 삭제할까요?'))return;
   try{
     await store.remove(p);
-    resetDetail();$('status').textContent='기록을 삭제했어요.';await load();
+    closeDetail();$('status').textContent='기록을 삭제했어요.';await load();
   }catch(e){$('status').textContent=errorText(e,'기록을 삭제하지 못했어요.');}
 }
 const login=$('loginForm'), auth=$('authStatus'), loginBox=$('loginBox');
