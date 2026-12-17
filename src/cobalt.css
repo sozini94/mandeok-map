@@ -74,7 +74,7 @@ input,textarea,select{border-color:#bfcce2}
 .entry-photo{display:block;min-width:0;overflow:hidden;background:#e3ecff;color:#3f5682}
 [data-view=cards] .entry-photo{aspect-ratio:2 / 1;max-height:174px}
 [data-view=diary] .entry-photo{min-height:104px;border-radius:8px;position:relative}
-.record-list .entry-photo img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0;background:#e5ecfa}
+.record-list .entry-photo img{display:block;width:50%;height:100%;object-fit:cover;border-radius:0;background:#e5ecfa}
 [data-view=diary] .record-list .entry-photo img{position:absolute;inset:0}
 .no-photo{display:grid;place-content:center;font-size:.75rem;font-weight:500;text-align:center;padding:5px}
 .entry-copy{min-width:0;display:grid;align-content:center;gap:6px;padding:12px 13px}
