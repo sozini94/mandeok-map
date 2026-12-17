@@ -68,7 +68,6 @@ input,textarea,select{border-color:#bfcce2}
 [data-view=cards] .record-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 [data-view=diary] .record-list{display:grid;gap:10px}
 [data-view=cards] .record-list .record,[data-view=diary] .record-list .record{border:0;min-width:0}
-[data-view=diary] .record-list .entry-open{height:100%;display:grid;gap:0;border:1px solid var(--line);border-radius:13px;padding:0;overflow:hidden;align-items:stretch}
 /* Explicit tracks isolate the card from the compact map row's grid rules. */
 #browsePanel[data-view=cards] .record-list .entry-open{
   --card-thumb:clamp(4.25rem,6.8vw,5.5rem);
@@ -93,11 +92,23 @@ input,textarea,select{border-color:#bfcce2}
   line-height:1.32;block-size:2.64em;font-size:.81rem
 }
 #browsePanel[data-view=cards] .entry-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.26}
-[data-view=diary] .record-list .entry-open{grid-template-columns:clamp(82px,13vw,150px) minmax(0,1fr) auto;padding:9px;gap:12px}
+#browsePanel[data-view=diary] .record-list .entry-open{
+  --diary-thumb:clamp(5.25rem,9vw,7rem);
+  display:grid;grid-template-columns:var(--diary-thumb) minmax(0,1fr) auto;
+  align-items:center;gap:.66rem;padding:.52rem;overflow:hidden;border:1px solid var(--line);border-radius:13px;
+  min-height:calc(var(--diary-thumb) + 1.04rem + 2px)
+}
+#browsePanel[data-view=diary] .entry-photo{
+  grid-column:1;grid-row:1;position:relative;display:grid;place-items:center;
+  width:var(--diary-thumb);height:var(--diary-thumb);border-radius:8px
+}
+#browsePanel[data-view=diary] .entry-photo img{
+  position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover
+}
+#browsePanel[data-view=diary] .entry-copy{grid-column:2;grid-row:1;grid-template-columns:minmax(0,1fr)}
+#browsePanel[data-view=diary] .entry-open>.record-arrow{grid-column:3;grid-row:1}
 .entry-photo{display:block;min-width:0;overflow:hidden;background:#e3ecff;color:#3f5682}
-[data-view=diary] .entry-photo{min-height:104px;border-radius:8px;position:relative}
 .record-list .entry-photo img{display:block;width:100%;height:100%;object-fit:cover;border-radius:0;background:#e5ecfa}
-[data-view=diary] .record-list .entry-photo img{position:absolute;inset:0}
 .no-photo{display:grid;place-content:center;font-size:.75rem;font-weight:500;text-align:center;padding:5px}
 .entry-copy{min-width:0;display:grid;align-content:center;gap:6px;padding:12px 13px}
 .entry-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
@@ -203,8 +214,7 @@ dialog.editor{width:min(1060px,calc(100% - 26px));border-radius:18px;max-height:
   .record-list .record .record-kind{font-size:.68rem;padding-inline:.32rem}
   .record-pin{min-width:19px;flex-basis:19px;height:19px}
   [data-view=cards] .record-list{grid-template-columns:minmax(0,1fr)}
-  [data-view=diary] .record-list .record .entry-open{grid-template-columns:79px minmax(0,1fr) auto;padding:6px;gap:8px}
-  [data-view=diary] .entry-photo{min-height:93px}
+  #browsePanel[data-view=diary] .record-list .entry-open{--diary-thumb:clamp(4rem,19vw,5.1rem);gap:.50rem;padding:.44rem;min-height:calc(var(--diary-thumb) + .88rem + 2px)}
   dialog.editor{width:100%;max-height:96dvh;margin:auto 0 0;border-radius:16px 16px 0 0}
   .editor .dialog-head{padding:10px 12px}
   .editor-content{grid-template-columns:minmax(0,1fr);gap:15px;padding:12px}
