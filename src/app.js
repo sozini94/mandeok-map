@@ -1,6 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import {createFoodStore} from './store.js';
 import {groupVisibleRecords,PIN_WIDTH,PIN_HEIGHT,PIN_ANCHOR_X,PIN_ANCHOR_Y} from './viewport.js';
+import {VIEWS,DEFAULT_VIEW,normalizeView,rowMetadata} from './views.js';
 import {createAddressLookup,selectMatch,tidyAddress} from './address.js';
 const L=window.L;
 const $=id=>document.getElementById(id);
@@ -9,14 +10,53 @@ const action=(label,fn,cls)=>{const b=make('button',label,cls);b.type='button';b
 const categories=['한식','일식','중식','양식','카페·디저트','술집','그 외'];
 const HOME=[37.394,126.949];
 const field=$('form').elements;
-for(const c of categories)field.category.add(new Option(c,c));
+for(const [i,c] of categories.entries()){
+  const label=make('label'), radio=make('input');
+  radio.type='radio';radio.name='category';radio.value=c;radio.defaultChecked=i===0;
+  label.append(radio,make('span',c));$('editorCategories').append(label);
+}
+let view=DEFAULT_VIEW;
+try{view=normalizeView(localStorage.getItem('mandeok-food-map-view'));}catch{}
+const tabs=[...$('views').querySelectorAll('[role="tab"]')];
+function setView(value,{remember=true,focus=false}={}){
+  view=normalizeView(value);
+  $('browsePanel').dataset.view=view;
+  $('browsePanel').setAttribute('aria-labelledby','tab-'+view);
+  $('main-title').textContent=VIEWS[view].title;
+  $('viewIntro').textContent=VIEWS[view].intro;
+  $('recordsTitle').textContent=VIEWS[view].label;
+  $('diaryStats').hidden=view!=='diary';
+  for(const tab of tabs){
+    const active=tab.dataset.view===view;
+    tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;
+    if(active&&focus)tab.focus();
+  }
+  if(remember)try{localStorage.setItem('mandeok-food-map-view',view);}catch{}
+  if(map){
+    // Force the rendered map size to catch up with the new grid before grouping pins.
+    map.invalidateSize({animate:false});
+    renderList(true);
+  }
+}
+for(const [i,tab] of tabs.entries()){
+  tab.onclick=()=>setView(tab.dataset.view);
+  tab.onkeydown=e=>{
+    const targets={ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length,Home:0,End:tabs.length-1};
+    if(!Object.hasOwn(targets,e.key))return;
+    e.preventDefault();setView(tabs[targets[e.key]].dataset.view,{focus:true});
+  };
+}
 let map, layer, store, client, isEditor=false, readerRevision=0;
 function tiles(m){
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
     maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>'
   }).addTo(m);
 }
-const pin=active=>L.divIcon({className:'pin'+(active?' active':''),html:'<b><i></i></b>',iconSize:[PIN_WIDTH,PIN_HEIGHT],iconAnchor:[PIN_ANCHOR_X,PIN_ANCHOR_Y]});
+const pin=(active,n)=>L.divIcon({className:'pin'+(active?' active':''),html:Number.isSafeInteger(n)?'<b><span>'+n+'</span></b>':'<b><i></i></b>',iconSize:[PIN_WIDTH,PIN_HEIGHT],iconAnchor:[PIN_ANCHOR_X,PIN_ANCHOR_Y]});
+const pinNumbers=new Map();
+function paintPin(id,active){
+  if(id)markers.get(id)?.setIcon(pin(active,pinNumbers.get(id)));
+}
 const photoUrl=id=>store.urlFor(id)||'/favicon.svg';
 const phrase=p=>p.review;
 let listSignature=null,returnRecordId=null;
@@ -30,9 +70,10 @@ function fit(){
   map.fitBounds(filtered.map(p=>[p.latitude,p.longitude]),{padding:[34,40],maxZoom:15,animate:false});
 }
 function renderPins(){
-  layer.clearLayers();markers.clear();
-  for(const p of filtered){
-    const marker=L.marker([p.latitude,p.longitude],{icon:pin(p.id===openId),title:p.name,alt:p.name,keyboard:true}).addTo(layer);
+  layer.clearLayers();markers.clear();pinNumbers.clear();
+  for(const [i,p] of filtered.entries()){
+    const number=i+1;pinNumbers.set(p.id,number);
+    const marker=L.marker([p.latitude,p.longitude],{icon:pin(p.id===openId,number),title:p.name,alt:number+'번 핀 '+p.name,keyboard:true}).addTo(layer);
     markers.set(p.id,marker);
     marker.bindTooltip(make('span',p.name));
     marker.on('click',()=>showDetail(p.id));
@@ -43,7 +84,7 @@ function closeDetail(){
 }
 $('detail').addEventListener('close',()=>{
   if($('detail').open)return;
-  markers.get(openId)?.setIcon(pin(false));
+  paintPin(openId,false);
   openId=null;
   if(returnRecordId&&!$('results').contains(document.activeElement))
     [...$('results').querySelectorAll('[data-record-id]')].find(b=>b.dataset.recordId===returnRecordId)?.focus({preventScroll:true});
@@ -51,14 +92,15 @@ $('detail').addEventListener('close',()=>{
 });
 function showDetail(id,center=false){
   const p=records.find(x=>x.id===id);if(!p)return;
-  if(openId!==id)markers.get(openId)?.setIcon(pin(false));
-  openId=id;markers.get(id)?.setIcon(pin(true));
+  if(openId!==id)paintPin(openId,false);
+  openId=id;paintPin(id,true);
   const detail=$('detail');
   const close=action('닫기',closeDetail);
   const heading=make('h2',p.name);heading.id='placeTitle';
   const header=make('div',undefined,'detail-head');header.append(heading,close);
   const meta=make('p',[p.category,p.address].filter(Boolean).join(' · '),'meta');
   const quote=make('p',phrase(p),'quoted');
+  const quoteLabel=make('h3','만덕이 한줄평','quote-label');
   const gallery=make('div',undefined,'gallery');
   p.photos.forEach((path,i)=>{
     const thumb=make('img');thumb.src=photoUrl(path);thumb.alt=p.name+' 사진 '+(i+1);thumb.loading='lazy';
@@ -69,27 +111,53 @@ function showDetail(id,center=false){
   if(isEditor)actions.append(action('수정',()=>openEditor(p)),action('삭제',()=>removePlace(p),'delete'));
   const link=make('a','지도 앱에서 위치 열기');link.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(p.latitude+','+p.longitude);link.target='_blank';link.rel='noopener noreferrer';
   const route=make('p',undefined,'detail-route');route.append(link);
-  detail.replaceChildren(header,meta,quote,gallery,...(isEditor?[actions]:[]),route);detail.scrollTop=0;
+  detail.replaceChildren(header,meta,quoteLabel,quote,gallery,...(isEditor?[actions]:[]),route);detail.scrollTop=0;
   if(!detail.open)returnRecordId=document.activeElement?.dataset.recordId??null;
   // Open before moving the map so the browser can remember the list button for focus.
   if(!detail.open)detail.showModal();
   close.focus({preventScroll:true});
   if(center)map.setView([p.latitude,p.longitude],Math.max(map.getZoom(),15),{animate:false});
 }
+function buildEntry(p){
+  const row=make('li',undefined,'record'), b=action('',()=>showDetail(p.id,view==='map'),'entry-open');
+  b.dataset.recordId=p.id;
+  const category=make('span',p.category,'record-kind');
+  const name=make('strong',p.name,'record-name');
+  const review=make('span',p.review,'record-review');
+  const chevron=make('span','›','record-arrow');chevron.setAttribute('aria-hidden','true');
+  const number=pinNumbers.get(p.id);
+  if(view==='map'){
+    const badge=make('span',String(number),'record-pin');badge.setAttribute('aria-hidden','true');
+    const copy=make('span',undefined,'record-inline');copy.append(name,review);
+    b.append(badge,category,copy,chevron);
+  }else{
+    const photo=make('span',undefined,'entry-photo');
+    const url=p.photos[0]&&store.urlFor(p.photos[0]);
+    if(url){
+      const img=make('img');img.alt='';img.loading='lazy';img.decoding='async';img.src=url;photo.append(img);
+    }else{
+      photo.textContent='사진 미리보기 없음';
+      photo.classList.add('no-photo');
+    }
+    const copy=make('span',undefined,'entry-copy');
+    const heading=make('span',undefined,'entry-heading');heading.append(name,category);
+    const meta=make('span',rowMetadata(p,number),'entry-meta');
+    if(view==='diary')copy.append(review,heading,meta);
+    else copy.append(heading,review,meta);
+    b.append(photo,copy,chevron);
+  }
+  row.append(b);return row;
+}
 function recordGroup(title,items){
   const section=make('section',undefined,'record-group');
   const heading=make('h3',title,'record-group-title');
   heading.append(make('span',items.length+'곳'));
-  section.append(heading);
+  section.append(heading,recordList(items));return section;
+}
+function recordList(items){
   const list=make('ul',undefined,'record-list');
-  for(const p of items){
-    const row=make('li',undefined,'record'), b=action('',()=>showDetail(p.id,true));
-    b.dataset.recordId=p.id;
-    const chevron=make('span','›','record-arrow');chevron.setAttribute('aria-hidden','true');
-    b.append(make('span',p.category,'record-kind'),make('strong',p.name),chevron);
-    row.append(b);list.append(row);
-  }
-  section.append(list);return section;
+  for(const p of items)list.append(buildEntry(p));
+  return list;
 }
 function renderList(force=false){
   const out=$('results');
@@ -102,6 +170,13 @@ function renderList(force=false){
       if(!records.length&&isEditor)box.append(action('＋ 첫 맛집 기록',()=>openEditor(), 'primary'));
     }
     out.replaceChildren(box);return;
+  }
+  if(view!=='map'){
+    if(!force)return;
+    const focused=out.contains(document.activeElement)?document.activeElement?.dataset.recordId:null;
+    out.replaceChildren(recordList(filtered));
+    if(focused)[...out.querySelectorAll('[data-record-id]')].find(b=>b.dataset.recordId===focused)?.focus({preventScroll:true});
+    return;
   }
   const size=map.getSize();
   const {visible,other}=groupVisibleRecords(filtered,p=>map.latLngToContainerPoint([p.latitude,p.longitude]),size);
@@ -120,6 +195,8 @@ function render(){
   const needle=$('search').value.trim().toLocaleLowerCase('ko');
   filtered=records.filter(p=>(filter==='전체'||p.category===filter)&&[p.name,p.address,p.review].some(x=>x.toLocaleLowerCase('ko').includes(needle)));
   $('count').textContent=filtered.length+'곳';
+  $('diaryTotal').textContent=records.length+'곳';
+  $('diaryRecent').textContent=records[0]?.name??'아직 없어요';
   const arrow=make('span','↓');arrow.setAttribute('aria-hidden','true');
   $('totalNote').replaceChildren(records.length?'맛집 기록 '+records.length+'곳 ': '맛집 기록 보기 ',arrow);
   $('filters').replaceChildren(...['전체',...categories].map(c=>{
@@ -233,7 +310,7 @@ function onAddressEdited(immediate=false){
   if(k!==addressKey){
     dirty=true;addressKey=k;coordinates=null;
     if(editorMarker){editorMap.removeLayer(editorMarker);editorMarker=null;}
-    $('coordinates').textContent='아직 안 찍었어요';
+    $('coordinates').textContent='아직 핀을 안 찍었어요';
     $('positionHint').textContent='주소를 몰라도 아래 지도에 직접 찍을 수 있어요.';
   }
   $('addressStatus').textContent='';$('addressMatches').replaceChildren();
@@ -253,8 +330,9 @@ function openEditor(p=null,location=null){
   if(!isEditor||$('editor').open)return;
   editorGeneration++;editing=p;dirty=false;compressing=saving=false;addressLookup.cancel();
   $('form').reset();resetMedia();coordinates=null;
-  $('editorTitle').textContent=p?'맛집 기록 수정':'맛집 기록';
-  $('coordinates').textContent='아직 안 찍었어요';
+  $('editorTitle').textContent=p?'맛집 기록 수정':'어디 다녀왔어요?';
+  $('coordsBox').open=false;$('manual').value='';
+  $('coordinates').textContent='아직 핀을 안 찍었어요';
   $('formStatus').textContent='';$('positionHint').textContent='주소를 몰라도 아래 지도에 직접 찍을 수 있어요.';
   $('addressStatus').textContent='';$('addressMatches').replaceChildren();
   field.name.value=p?.name??'';field.address.value=p?.address??'';
@@ -266,7 +344,7 @@ function openEditor(p=null,location=null){
   addressKey=$('addressCountry').value+'|'+tidyAddress(field.address.value);
   field.category.value=p?.category??categories[0];field.review.value=p?.review??'';
   if(p)keep=[...p.photos];
-  $('editor').showModal();
+  $('editor').showModal();$('editor').scrollTop=0;
   if(!editorMap){
     editorMap=L.map('pickMap',{scrollWheelZoom:false,worldCopyJump:true}).setView(HOME,12);
     tiles(editorMap);
@@ -278,7 +356,7 @@ function openEditor(p=null,location=null){
     const lat=p?.latitude??location.lat,lng=p?.longitude??location.lng;
     editorMap.setView([lat,lng],16);chooseCoordinates(lat,lng);dirty=false;
   }else editorMap.setView(map.getCenter(),map.getZoom());
-  renderMedia();field.name.focus({preventScroll:true});
+  renderMedia();$('close').focus({preventScroll:true});
 }
 function requestClose(){
   if(saving)return;
@@ -290,10 +368,35 @@ $('editor').addEventListener('close',()=>{editorGeneration++;addressLookup.cance
 $('close').onclick=$('cancel').onclick=requestClose;
 $('form').addEventListener('input',()=>{dirty=true;});
 function renderMedia(){
-  const preview=$('preview');preview.replaceChildren();
+  const preview=$('preview');
+  const restoreFocus=preview.contains(document.activeElement);
   const list=[...keep.map(k=>({url:photoUrl(k),remove:()=>{keep=keep.filter(x=>x!==k);}})),...pending.map(p=>({url:p.url,remove:()=>{pending=pending.filter(x=>x!==p);URL.revokeObjectURL(p.url);}}))];
-  list.forEach((p,i)=>{const frame=make('div'), img=make('img');img.src=p.url;img.alt='선택한 사진 '+(i+1);const drop=action('빼기',()=>{if(saving)return;p.remove();dirty=true;renderMedia();});drop.setAttribute('aria-label',img.alt+' 빼기');frame.append(img,drop);preview.append(frame);});
-  $('photoCount').textContent=list.length+' / 4장';$('files').disabled=list.length>=4||compressing||saving;$('save').disabled=saving||compressing;
+  preview.replaceChildren();
+  for(let i=0;i<4;i++){
+    const item=list[i],first=i===0;
+    const slot=make('div',undefined,'photo-slot'+(first?' cover-slot':'')+(item?' filled':''));
+    if(item){
+      const img=make('img');img.src=item.url;img.alt=first?'대표 사진':'선택한 사진 '+(i+1);
+      const drop=action('×',()=>{if(saving||compressing)return;item.remove();dirty=true;renderMedia();},'photo-remove');
+      drop.setAttribute('aria-label',img.alt+' 빼기');drop.disabled=saving||compressing;
+      slot.append(img,drop);
+      if(first)slot.append(make('span','대표','cover-label'));
+    }else{
+      const next=i===list.length;
+      if(next){
+        const addPhoto=action(first?'＋ 대표':'＋',()=>$('files').click(),'photo-add');
+        addPhoto.disabled=compressing||saving;
+        addPhoto.setAttribute('aria-label',first?'대표 사진부터 선택':'사진 추가');
+        slot.append(addPhoto);
+      }else{
+        const plus=make('span','＋','photo-placeholder');plus.setAttribute('aria-hidden','true');slot.append(plus);
+      }
+    }
+    preview.append(slot);
+  }
+  $('photoCount').textContent=list.length+' / 4장';
+  $('files').disabled=list.length>=4||compressing||saving;$('save').disabled=saving||compressing;
+  if(restoreFocus)preview.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
 async function decodedPhoto(file){
   if(file.size>35*1024*1024)throw new Error('사진 한 장이 너무 커요. 35MB 이하 사진을 골라주세요.');
@@ -362,6 +465,7 @@ async function validateEditor(){
   return data===true;
 }
 if(L){
+  setView(view,{remember:false});
   mountMap();
   if(configured){
     try{

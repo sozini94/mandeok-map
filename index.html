@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#fffaf5">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#eff3fa">
 <title>만덕이의 맛집지도</title><meta name="description" content="만덕이가 직접 먹고 온 곳을 사진과 한줄평으로 기록하는 지도">
-<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/leaflet.css"><link rel="stylesheet" href="/src/style.css">
+<link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/leaflet.css"><link rel="stylesheet" href="/src/style.css"><link rel="stylesheet" href="/src/cobalt.css">
 <script defer src="/leaflet.js"></script><script type="module" src="/src/app.js"></script>
 </head><body>
 <header class="site-header"><div class="head-inner">
@@ -22,43 +22,71 @@
 <p id="authStatus" class="status" role="status"></p></dialog>
 <main id="workspace" hidden>
 <section class="intro" aria-labelledby="main-title">
-<div class="intro-icon" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5.2-8 10-8 10S4 15.2 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg></div>
-<div class="intro-copy"><p class="eyebrow">먹짱만덕의 맛집 노트</p>
-<h1 id="main-title">만덕이의 맛집지도</h1>
-<p class="subtitle">직접 먹어본 곳만, 사진이랑 한 줄로 남겼어요.</p></div>
-<div class="intro-end"><a id="totalNote" href="#recordsTitle" class="total-link">맛집 기록 보기 <span aria-hidden="true">↓</span></a><button class="primary add" type="button" id="add" hidden>＋ 맛집 기록</button></div></section>
-<section class="workspace" aria-label="맛집 지도와 기록">
-<div class="map-panel">
-<div class="map-bar"><h2>맛집 지도</h2><button id="fit" type="button">전체 핀 보기</button></div>
-<div id="map" aria-label="저장한 맛집 지도"></div>
-<p id="mapHint" class="map-hint">핀을 누르면 사진과 한줄평을 볼 수 있어요.</p></div>
-<aside class="records" aria-labelledby="recordsTitle"><div class="records-top">
-<div class="section-row"><h2 id="recordsTitle" tabindex="-1">맛집 기록</h2><span id="count" class="count" aria-live="polite">0곳</span></div>
-<label class="sr" for="search">기록 검색</label><div class="search-box"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4 4"/></svg><input id="search" type="search" placeholder="가게 이름이나 동네로 찾기" maxlength="80"></div>
-<div id="filters" class="filters" aria-label="분류 필터"></div></div>
-<div id="results" class="results"></div></aside>
+  <div><p class="eyebrow">MANDEOK’S FOOD MAP</p><h1 id="main-title">오늘 뭐 먹지?</h1>
+  <p id="viewIntro" class="subtitle">만덕이가 직접 먹어본 집, 가까운 핀부터 골라봐요.</p></div>
+  <div class="intro-end"><a id="totalNote" href="#recordsTitle" class="total-link">맛집 기록 보기 ↓</a><button class="primary add" type="button" id="add" hidden>＋ 다녀온 집 남기기</button></div>
 </section>
+<section class="browse-bar" aria-label="맛집 보기와 검색">
+  <div id="views" class="view-tabs" role="tablist" aria-label="보기 방식">
+    <button id="tab-cards" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="browsePanel" data-view="cards"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg>카드형</button>
+    <button id="tab-map" type="button" role="tab" aria-selected="true" tabindex="0" aria-controls="browsePanel" data-view="map"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M19 10c0 5-7 10-7 10S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/></svg>지도형</button>
+    <button id="tab-diary" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="browsePanel" data-view="diary"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 3v18m3-13h5m-5 4h5"/></svg>일기형</button>
+  </div>
+  <label class="sr" for="search">기록 검색</label><div class="search-box"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.3"/><path d="m16 16 4 4"/></svg><input id="search" type="search" placeholder="가게 이름이나 동네로 찾기" maxlength="80"></div>
+  <div id="filters" class="filters" aria-label="분류 필터"></div>
+</section>
+<div id="browsePanel" role="tabpanel" aria-labelledby="tab-map" data-view="map">
+  <section class="workspace" aria-label="맛집 지도와 기록">
+    <div class="map-side">
+      <div id="diaryStats" class="diary-stats" hidden><div><span>지금까지</span><strong id="diaryTotal">0곳</strong></div><div><span>최근 저장</span><strong id="diaryRecent">아직 없어요</strong></div></div>
+      <div class="map-panel">
+        <div class="map-bar"><h2>맛집 지도</h2><button id="fit" type="button">전체 핀 보기</button></div>
+        <div id="map" aria-label="저장한 맛집 지도"></div>
+        <p id="mapHint" class="map-hint">핀을 누르면 사진과 한줄평을 볼 수 있어요.</p>
+      </div>
+    </div>
+    <section class="records" aria-labelledby="recordsTitle">
+      <div class="records-top"><div class="section-row"><h2 id="recordsTitle" tabindex="-1">맛집 기록</h2><span id="count" class="count" aria-live="polite">0곳</span></div></div>
+      <div id="results" class="results"></div>
+    </section>
+  </section>
+</div>
 <p id="status" class="status" role="status"></p>
 </main>
 <footer id="footer" hidden><div>잘 먹고 다닌 만덕이의 기록</div><div class="map-credits"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">지도 © OpenStreetMap</a><a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">주소 검색 © Geoapify</a></div></footer>
 <dialog id="detail" class="detail" aria-labelledby="placeTitle"></dialog>
-<dialog id="editor" aria-labelledby="editorTitle">
-<div class="dialog-head"><div><p class="eyebrow">MY FOOD LOG</p><h2 id="editorTitle">맛집 기록</h2></div><button id="close" type="button" aria-label="닫기">닫기</button></div>
+<dialog id="editor" class="editor" aria-labelledby="editorTitle">
+<div class="dialog-head"><div><p class="eyebrow">MY FOOD LOG</p><h2 id="editorTitle">어디 다녀왔어요?</h2></div><button id="close" type="button">닫기</button></div>
 <form id="form">
-<div class="field-row"><label>가게 이름<input name="name" required maxlength="80" placeholder="예: 군포 스미야"></label><label>분류<select name="category"></select></label></div>
-<label>만덕이 한줄평<textarea name="review" maxlength="180" rows="2" required placeholder="예: 원시구이 기다리다 해물짬뽕탕에 반해버림ㅋㅋ"></textarea></label>
-<div class="form-section"><div class="section-row"><h3>주소로 핀 찍기</h3><span id="coordinates" class="pill">아직 안 찍었어요</span></div>
-<div class="address-row"><label>가게 주소<input name="address" id="placeAddress" maxlength="180" autocomplete="off" placeholder="예: 경기도 안양시 동안구 시민대로 230"></label>
-<label>검색 지역<select id="addressCountry"><option value="kr">한국</option><option value="jp">일본</option><option value="world">그 외 · 전체</option></select></label><button id="lookup" type="button">주소 찾기</button></div>
-<p class="helper">주소를 입력하고 잠시 멈추면 <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a>로 주소만 검색해요. 건물번호까지 넣어주세요.</p>
-<p id="addressStatus" class="helper addressStatus" role="status"></p><ul id="addressMatches" class="addressMatches" aria-label="주소 검색 결과"></ul>
-<p class="helper" id="positionHint">주소를 몰라도 아래 지도에 직접 찍을 수 있어요.</p>
-<div id="pickMap" aria-label="저장할 위치를 고르는 지도"></div>
-<details><summary>좌표로 위치 넣기</summary><p class="helper">구글 지도에서 가게 위치를 길게 누르거나 우클릭한 뒤 위도, 경도를 복사해 넣어도 돼요.</p><div class="coords-entry"><label class="sr" for="manual">위도, 경도</label><input id="manual" type="text" placeholder="예: 37.3821, 126.9434"><button id="applyCoords" type="button">위치 적용</button></div></details></div>
-<div class="form-section"><div class="section-row"><h3>직접 찍은 사진</h3><span class="pill" id="photoCount">0 / 4장</span></div><div id="preview" class="preview"></div>
-<label class="upload">＋ 사진 선택<input id="files" type="file" accept="image/*" multiple></label><p class="helper">1~4장. 빠르게 열리도록 저장 전에 사진 크기를 줄여요.</p></div>
-<p class="status" id="formStatus" role="status"></p>
-<div class="dialog-actions"><button id="cancel" type="button">취소</button><button id="save" class="primary" type="submit">기록 저장</button></div>
+  <div class="editor-content">
+    <div class="editor-fields">
+      <section class="editor-step" aria-labelledby="step-photo">
+        <div class="section-row"><h3 id="step-photo"><span>01</span> 사진부터 골라요</h3><span class="pill" id="photoCount">0 / 4장</span></div>
+        <div id="preview" class="preview"></div><input id="files" type="file" accept="image/*" multiple hidden>
+        <p class="helper">최대 4장. 첫 사진이 대표 사진이고, 크기는 저장할 때 줄여요.</p>
+      </section>
+      <section class="editor-step" aria-labelledby="step-info">
+        <h3 id="step-info"><span>02</span> 어떤 집이었나요</h3>
+        <label>가게 이름<input name="name" required maxlength="80" placeholder="예: 군포 스미야"></label>
+        <fieldset class="category-field"><legend class="sr">분류</legend><div id="editorCategories" class="category-chips"></div></fieldset>
+        <label class="review-label">만덕이 한줄평<textarea name="review" maxlength="180" rows="3" required placeholder="예: 원시구이 기다리다 해물짬뽕탕에 반해버림ㅋㅋ"></textarea></label>
+      </section>
+    </div>
+    <section class="editor-step location-step" aria-labelledby="step-location">
+      <h3 id="step-location"><span>03</span> 어디에 있나요</h3>
+      <div class="address-row">
+        <label><span class="sr">검색 지역</span><select id="addressCountry"><option value="kr">한국</option><option value="jp">일본</option><option value="world">그 외</option></select></label>
+        <label><span class="sr">가게 주소</span><input name="address" id="placeAddress" maxlength="180" autocomplete="off" placeholder="도로명 주소 + 건물번호"></label>
+        <button id="lookup" type="button">찾기</button>
+      </div>
+      <p class="helper">주소를 입력하면 위치를 찾아요. 지도를 직접 눌러 핀을 찍어도 돼요.</p>
+      <p id="addressStatus" class="helper addressStatus" role="status"></p><ul id="addressMatches" class="addressMatches" aria-label="주소 검색 결과"></ul>
+      <div id="pickMap" aria-label="저장할 위치를 고르는 지도"></div>
+      <p class="helper" id="positionHint">주소를 몰라도 지도에 직접 찍을 수 있어요.</p>
+      <details id="coordsBox"><summary>좌표로 직접 넣기</summary><p class="helper">지도 앱에서 가게의 위도와 경도를 복사해 넣어주세요.</p><div class="coords-entry"><label class="sr" for="manual">위도, 경도</label><input id="manual" type="text" placeholder="예: 37.3821, 126.9434"><button id="applyCoords" type="button">위치 적용</button></div></details>
+    </section>
+  </div>
+  <div class="dialog-actions"><div class="save-info"><span id="coordinates" class="pill" role="status">아직 핀을 안 찍었어요</span><p class="status" id="formStatus" role="status"></p></div><button id="cancel" type="button">취소</button><button id="save" class="primary" type="submit">지도에 남기기</button></div>
 </form>
 </dialog>
 <dialog id="lightbox" aria-label="원본에 가까운 저장 사진 크게 보기"><button id="lightClose" type="button">사진 닫기</button><img id="largeImage" alt=""></dialog>
