@@ -8,23 +8,23 @@
 </head><body>
 <header class="site-header"><div class="head-inner">
 <a class="brand" href="/"><img src="/favicon.svg" alt=""><span>만덕이의 <strong>맛집지도</strong></span></a>
-<div class="head-actions"><span class="privacy">나만 보는 지도</span><button type="button" id="logout" hidden>로그아웃</button></div>
+<div class="head-actions"><span id="mode" class="privacy">공개 지도</span><button type="button" id="adminLogin" hidden>관리자 로그인</button><button type="button" id="logout" hidden>로그아웃</button></div>
 </div></header>
-<section id="loginBox" class="login-card" aria-labelledby="loginTitle">
+<dialog id="loginBox" class="login-card" aria-labelledby="loginTitle">
 <p class="eyebrow">MANDEOK’S FOOD MAP</p>
-<h1 id="loginTitle">내 맛집지도 열기</h1>
-<p class="helper">기존 Supabase 계정으로 로그인해요. 같은 계정으로 폰에서도 볼 수 있어요.</p>
+<h1 id="loginTitle">지도 관리자 로그인</h1>
+<p class="helper">맛집을 추가하거나 고칠 때만 기존 Supabase 계정으로 로그인해요.</p>
 <form id="loginForm" hidden>
 <label>이메일<input name="email" type="email" autocomplete="username" required></label>
 <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
-<button class="primary" type="submit">로그인</button>
+<div class="detail-actions"><button class="primary" type="submit">로그인</button><button id="closeLogin" type="button">닫기</button></div>
 </form>
-<p id="authStatus" class="status" role="status">연결 확인 중…</p></section>
+<p id="authStatus" class="status" role="status"></p></dialog>
 <main id="workspace" hidden>
 <section class="intro" aria-labelledby="main-title"><div><p class="eyebrow">MANDEOK’S FOOD MAP</p>
 <h1 id="main-title">맛있었던 곳에,<br><em>핀 하나.</em></h1>
 <p class="subtitle">먹고 온 맛집, 사진이랑 한 줄이면 기억 끝.</p></div>
-<div class="intro-end"><p id="totalNote">다녀온 곳을 모으는 중</p><button class="primary add" type="button" id="add">＋ 맛집 기록</button></div></section>
+<div class="intro-end"><p id="totalNote">다녀온 곳을 모으는 중</p><button class="primary add" type="button" id="add" hidden>＋ 맛집 기록</button></div></section>
 <section class="workspace" aria-label="맛집 지도와 기록">
 <div class="map-panel"><div class="map-controls"><button id="fit" type="button">저장한 핀 전체 보기</button></div><div id="map" aria-label="저장한 맛집 지도"></div>
 <p id="mapHint" class="map-hint">지도에서 위치를 찍어 바로 기록할 수 있어요.</p></div>
@@ -36,15 +36,18 @@
 </section>
 <p id="status" class="status" role="status"></p>
 </main>
-<footer id="footer" hidden><div>잘 먹고 다닌 만덕이의 기록</div><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">지도 © OpenStreetMap</a></footer>
+<footer id="footer" hidden><div>잘 먹고 다닌 만덕이의 기록</div><div class="map-credits"><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">지도 © OpenStreetMap</a><a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">주소 검색 © Geoapify</a></div></footer>
 <dialog id="editor" aria-labelledby="editorTitle">
 <div class="dialog-head"><div><p class="eyebrow">MY FOOD LOG</p><h2 id="editorTitle">맛집 기록</h2></div><button id="close" type="button" aria-label="닫기">닫기</button></div>
 <form id="form">
-<div class="field-row"><label>가게 이름<input name="name" required maxlength="80" placeholder="예: 군포 스미야"></label><label>방문일<input type="date" name="visited" min="1900-01-01" max="9999-12-31" required></label></div>
-<div class="field-row"><label>동네 또는 주소 <small>선택</small><input name="address" maxlength="180" placeholder="예: 군포 금정역 근처"></label><label>분류<select name="category"></select></label></div>
+<div class="field-row"><label>가게 이름<input name="name" required maxlength="80" placeholder="예: 군포 스미야"></label><label>분류<select name="category"></select></label></div>
 <label>만덕이 한줄평<textarea name="review" maxlength="180" rows="2" required placeholder="예: 원시구이 기다리다 해물짬뽕탕에 반해버림ㅋㅋ"></textarea></label>
-<div class="form-section"><div class="section-row"><h3>지도에 위치 찍기</h3><span id="coordinates" class="pill">아직 안 찍었어요</span></div>
-<p class="helper" id="positionHint">아래 지도에서 가게 위치를 눌러주세요. 처음엔 안양·군포 근처가 보여요.</p>
+<div class="form-section"><div class="section-row"><h3>주소로 핀 찍기</h3><span id="coordinates" class="pill">아직 안 찍었어요</span></div>
+<div class="address-row"><label>가게 주소<input name="address" id="placeAddress" maxlength="180" autocomplete="off" placeholder="예: 경기도 안양시 동안구 시민대로 230"></label>
+<label>검색 지역<select id="addressCountry"><option value="kr">한국</option><option value="jp">일본</option><option value="world">그 외 · 전체</option></select></label><button id="lookup" type="button">주소 찾기</button></div>
+<p class="helper">주소를 입력하고 잠시 멈추면 <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">Geoapify</a>로 주소만 검색해요. 건물번호까지 넣어주세요.</p>
+<p id="addressStatus" class="helper addressStatus" role="status"></p><ul id="addressMatches" class="addressMatches" aria-label="주소 검색 결과"></ul>
+<p class="helper" id="positionHint">주소를 몰라도 아래 지도에 직접 찍을 수 있어요.</p>
 <div id="pickMap" aria-label="저장할 위치를 고르는 지도"></div>
 <details><summary>좌표로 위치 넣기</summary><p class="helper">구글 지도에서 가게 위치를 길게 누르거나 우클릭한 뒤 위도, 경도를 복사해 넣어도 돼요.</p><div class="coords-entry"><label class="sr" for="manual">위도, 경도</label><input id="manual" type="text" placeholder="예: 37.3821, 126.9434"><button id="applyCoords" type="button">위치 적용</button></div></details></div>
 <div class="form-section"><div class="section-row"><h3>직접 찍은 사진</h3><span class="pill" id="photoCount">0 / 4장</span></div><div id="preview" class="preview"></div>

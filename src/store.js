@@ -1,15 +1,12 @@
 const TABLE='food_map_places';
 const BUCKET='mandeok-food-map';
-const COLUMNS='id,name,review,address,category,visited,latitude,longitude,photos,version,updated';
+const COLUMNS='id,name,review,address,category,latitude,longitude,photos,version,updated';
 const types=new Set(['한식','일식','중식','양식','카페·디저트','술집','그 외']);
 const MAX=1100000;
 export function checkRecord(m){
   const text=(v,n)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
-  const time=typeof m.visited==='string'?Date.parse(m.visited+'T00:00:00Z'):NaN;
   if(!text(m.name,80)||!text(m.review,180)||!types.has(m.category))
     throw new Error('가게 이름, 분류, 한줄평을 확인해 주세요.');
-  if(!text(m.visited,10)||!/^\d{4}-\d{2}-\d{2}$/.test(m.visited)||m.visited<'1900-01-01'||!Number.isFinite(time)||new Date(time).toISOString().slice(0,10)!==m.visited)
-    throw new Error('방문일을 확인해 주세요.');
   if(!Number.isFinite(m.latitude)||Math.abs(m.latitude)>85||!Number.isFinite(m.longitude)||Math.abs(m.longitude)>180)
     throw new Error('지도에 위치를 찍어 주세요.');
   if(typeof m.address!=='string'||m.address.length>180)throw new Error('주소는 180자 이내로 입력해 주세요.');
@@ -19,15 +16,16 @@ export function createFoodStore(db,uid){
   let signed=new Map();
   let at=0;
   const owned=path=>typeof path==='string'&&path.startsWith(uid+'/');
+  const photoTTL=uid?3600:900;
   const urlFor=key=>signed.get(key)||null;
   function handle(error,defaultMessage){
-    if(error?.code==='42P01'||error?.code==='PGRST205')throw new Error('Supabase에서 food-map.sql을 먼저 실행해 주세요.');
+    if(['42P01','42883','PGRST202','PGRST205'].includes(error?.code))throw new Error('Supabase에서 public-map.sql을 먼저 실행해 주세요.');
     throw new Error(defaultMessage);
   }
   async function addUrls(paths,target=signed){
-    const keys=[...new Set(paths)].filter(owned);
+    const keys=[...new Set(paths)].filter(path=>uid?owned(path):typeof path==='string');
     for(let i=0;i<keys.length;i+=75){
-      const {data,error}=await bucket.createSignedUrls(keys.slice(i,i+75),3600);
+      const {data,error}=await bucket.createSignedUrls(keys.slice(i,i+75),photoTTL);
       if(error)continue;
       for(const img of data??[])if(img.signedUrl&&!img.error)target.set(img.path,img.signedUrl);
     }
@@ -35,8 +33,8 @@ export function createFoodStore(db,uid){
   async function list(){
     const places=[];
     for(let offset=0;;offset+=100){
-      const {data,error}=await db.from(TABLE).select(COLUMNS).eq('user_id',uid)
-        .order('visited',{ascending:false}).order('updated',{ascending:false}).order('id').range(offset,offset+99);
+      const query=uid?db.from(TABLE).select(COLUMNS).eq('user_id',uid):db.rpc('read_food_map');
+      const {data,error}=await query.order('updated',{ascending:false}).order('id').range(offset,offset+99);
       if(error)handle(error,'맛집 기록을 불러오지 못했어요. 로그인과 DB 연결을 확인해 주세요.');
       places.push(...data);
       if(data.length<100)break;
@@ -50,6 +48,7 @@ export function createFoodStore(db,uid){
     for(const p of paths)signed.delete(p);
   }
   async function save(m,newFiles,previous){
+    if(!uid)throw new Error('관리자만 수정할 수 있어요.');
     checkRecord(m);
     const keep=m.keep;
     if(!Array.isArray(keep)||keep.some(p=>!owned(p)||!previous?.photos.includes(p))||new Set(keep).size!==keep.length||
@@ -65,7 +64,7 @@ export function createFoodStore(db,uid){
         if(error)throw new Error('사진을 저장하지 못했어요. food-map.sql 실행 여부를 확인해 주세요.');
       }
       const patch={name:m.name.trim(),review:m.review.trim(),address:m.address.trim(),category:m.category,
-        visited:m.visited,latitude:m.latitude,longitude:m.longitude,photos:[...keep,...added],
+        latitude:m.latitude,longitude:m.longitude,photos:[...keep,...added],
         updated:new Date().toISOString(),version:crypto.randomUUID()};
       const q=previous?db.from(TABLE).update(patch).eq('id',id).eq('user_id',uid).eq('version',previous.version):
         db.from(TABLE).insert({...patch,id,user_id:uid});
@@ -77,9 +76,10 @@ export function createFoodStore(db,uid){
     return {id};
   }
   async function remove(p){
+    if(!uid)throw new Error('관리자만 삭제할 수 있어요.');
     const {data,error}=await db.from(TABLE).delete().eq('id',p.id).eq('user_id',uid).eq('version',p.version).select('id').maybeSingle();
     if(error||!data)throw new Error('이미 바뀌었거나 삭제할 수 없는 기록이에요. 새로고침해 주세요.');
     await discard(p.photos.filter(owned));
   }
-  return {list,save,remove,urlFor,needsPhotoRefresh:()=>Date.now()-at>45*60000};
+  return {list,save,remove,urlFor,needsPhotoRefresh:()=>Date.now()-at>(uid?45:12)*60000};
 }

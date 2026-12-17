@@ -7,14 +7,16 @@ create table if not exists public.food_map_places (
   review text not null check (char_length(trim(review)) between 1 and 180),
   address text not null default '' check (char_length(address)<=180),
   category text not null check (category in ('한식','일식','중식','양식','카페·디저트','술집','그 외')),
-  visited date not null check (visited between '1900-01-01' and '9999-12-31'),
+  visited date check (visited between '1900-01-01' and '9999-12-31'),
   latitude double precision not null check (latitude between -85 and 85),
   longitude double precision not null check (longitude between -180 and 180),
   photos text[] not null check (cardinality(photos) between 1 and 4 and array_position(photos, null) is null),
   updated timestamptz not null default now(),
   version uuid not null default gen_random_uuid()
 );
-create index if not exists food_map_places_owner_date on public.food_map_places (user_id, visited desc, updated desc, id);
+-- Existing dates are intentionally retained, but new records don't require one.
+alter table public.food_map_places alter column visited drop not null;
+create index if not exists food_map_places_owner_updated on public.food_map_places (user_id, updated desc, id);
 alter table public.food_map_places enable row level security;
 revoke all on public.food_map_places from public, anon, authenticated;
 grant select, insert, update, delete on public.food_map_places to authenticated;
