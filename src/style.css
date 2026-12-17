@@ -88,6 +88,6 @@ dialog.detail{width:min(590px,calc(100% - 24px));margin:auto;padding:18px 20px;m
   .total-link{display:inline-flex;align-items:center;gap:3px}
   .filters button{min-height:39px;padding-left:.69rem;padding-right:.69rem}
   .record-list .record button{min-height:50px}
-  dialog.detail{width:100%;max-width:none;max-height:85dvh;margin:auto 0 0;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+  dialog.detail{padding:16px}
   .detail .gallery img{height:clamp(120px,34vw,200px)}
 }
